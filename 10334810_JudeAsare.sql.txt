@@ -1,0 +1,169 @@
+-- =========================================================================
+-- UNIVERSITY OF PROFESSIONAL STUDIES, ACCRA (UPSA)
+-- LEVEL 200 IT (EVENING SESSION) - GROUP 1
+-- SQL ASSIGNMENT 2: PVFC DATABASE SYSTEM
+-- STUDENT NAME: JUDE ASARE
+-- STUDENT ID: 10334810
+-- SUBMISSION DATE: 15 MAY 2026
+-- =========================================================================
+
+-- -------------------------------------------------------------------------
+-- PART 1: DATA DEFINITION LANGUAGE (DDL)
+-- -------------------------------------------------------------------------
+
+-- 1.1 Database Creation
+CREATE DATABASE IF NOT EXISTS PineValleyFC;
+USE PineValleyFC;
+
+-- 1.2 Table Creation (Respecting Parent-Child Dependencies)
+
+-- Create Parent Table: Customer_T
+CREATE TABLE Customer_T (
+    CustomerID INT NOT NULL,
+    CustomerName VARCHAR(25) NOT NULL,
+    CustomerAddress VARCHAR(30) NULL,
+    CustomerCity VARCHAR(20) NULL,
+    CustomerState VARCHAR(20) NULL, -- Adapted for full Ghanaian region names
+    CustomerPostalCode VARCHAR(10) NULL,
+    CONSTRAINT PK_Customer PRIMARY KEY (CustomerID)
+);
+
+-- Create Parent Table: Product_T
+CREATE TABLE Product_T (
+    ProductID INT NOT NULL,
+    ProductDescription VARCHAR(50) NULL,
+    ProductFinish VARCHAR(20) NULL,
+    ProductStandardPrice DECIMAL(6,2) NULL,
+    ProductLineID INT NULL,
+    CONSTRAINT PK_Product PRIMARY KEY (ProductID),
+    CONSTRAINT CHK_ProductFinish CHECK (ProductFinish IN ('Cherry', 'Natural Ash', 'White Ash', 'Red Oak', 'Natural Oak', 'Walnut'))
+);
+
+-- Create Child Table: Order_T (Depends on Customer_T)
+CREATE TABLE Order_T (
+    OrderID INT NOT NULL,
+    OrderDate DATE DEFAULT (CURRENT_DATE) NULL,
+    CustomerID INT NULL,
+    CONSTRAINT PK_Order PRIMARY KEY (OrderID),
+    CONSTRAINT FK_Customer_Order FOREIGN KEY (CustomerID) REFERENCES Customer_T(CustomerID)
+);
+
+-- Create Junction Table: OrderLine_T (Depends on Order_T and Product_T)
+CREATE TABLE OrderLine_T (
+    OrderID INT NOT NULL,
+    ProductID INT NOT NULL,
+    OrderedQuantity INT NULL,
+    CONSTRAINT PK_OrderLine PRIMARY KEY (OrderID, ProductID),
+    CONSTRAINT FK_Order_OrderLine FOREIGN KEY (OrderID) REFERENCES Order_T(OrderID),
+    CONSTRAINT FK_Product_OrderLine FOREIGN KEY (ProductID) REFERENCES Product_T(ProductID)
+);
+
+-- 1.3 Schema Modification (ALTER TABLE)
+-- Adding email column to Customer table
+ALTER TABLE Customer_T
+ADD COLUMN CustomerEmail VARCHAR(50) NULL;
+
+-- 1.4 Index Creation
+-- Performance optimization for searching standard prices
+CREATE INDEX idx_product_price
+ON Product_T (ProductStandardPrice);
+
+
+-- -------------------------------------------------------------------------
+-- PART 2: DATA MANIPULATION LANGUAGE (DML)
+-- -------------------------------------------------------------------------
+
+-- 2.1 Data Insertion
+
+-- Inserting data into Customer_T (ID 1100 customized with Jude Asare)
+INSERT INTO Customer_T (CustomerID, CustomerName, CustomerAddress, CustomerCity, CustomerState, CustomerPostalCode, CustomerEmail) VALUES
+(1100, 'Jude Asare', '12 Liberation Road', 'Accra', 'Greater Accra', 'GA-012', 'jude.asare@upsamail.edu.gh'),
+(1101, 'Kwame Mensah', '45 Ring Road', 'Accra', 'Greater Accra', 'GA-045', 'kwame@gmail.com'),
+(1102, 'Ama Serwaa', '77 Osei Tutu Blvd', 'Kumasi', 'Ashanti', 'AK-077', 'serwaa@yahoo.com'),
+(1103, 'Kofi Manu', '89 Sunyani Highway', 'Sunyani', 'Bono', 'BR-089', 'kofi.m@gmail.com'),
+(1104, 'Abena Osei', '23 Commercial Ave', 'Kumasi', 'Ashanti', 'AK-023', 'abena@outlook.com'),
+(1105, 'Baba Yara', '5 Tamale Main St', 'Tamale', 'Northern', 'NR-005', 'yara@gmail.com');
+
+-- Inserting data into Product_T
+INSERT INTO Product_T (ProductID, ProductDescription, ProductFinish, ProductStandardPrice, ProductLineID) VALUES
+(101, 'Cherry Dining Table', 'Cherry', 800.00, 1),
+(102, 'Oak Coffee Table', 'Natural Oak', 450.00, 1),
+(103, 'Walnut Bookshelf', 'Walnut', 600.00, 2),
+(104, 'Ash Office Desk', 'White Ash', 750.00, 2),
+(105, 'Red Oak Computer Desk', 'Red Oak', 550.00, 2),
+(106, 'Ash Entertainment Center', 'Natural Ash', 950.00, 3);
+
+-- Inserting data into Order_T (Including target pre-2023 dates for deletion demo)
+INSERT INTO Order_T (OrderID, OrderDate, CustomerID) VALUES
+(2001, '2023-03-15', 1100),
+(2002, '2023-06-20', 1101),
+(2003, '2024-01-10', 1102),
+(2004, '2022-11-05', 1103), -- Target for deletion (Pre-2023, No child records)
+(2005, '2024-02-14', 1100),
+(2006, '2022-08-19', 1104), -- Target for deletion (Pre-2023, No child records)
+(2007, '2023-11-30', 1105);
+
+-- Inserting data into OrderLine_T
+INSERT INTO OrderLine_T (OrderID, ProductID, OrderedQuantity) VALUES
+(2001, 101, 5),
+(2001, 102, 7),
+(2002, 103, 12), -- Total quantity for 103 will pass HAVING > 10 clause
+(2003, 104, 3),
+(2005, 101, 6), -- 101 total will be 11 (Passes HAVING > 10)
+(2005, 105, 2),
+(2007, 106, 15); -- Total quantity for 106 will pass HAVING > 10 clause
+
+
+-- 2.2 Selection Queries
+
+-- 4.2a: Filtering & Sorting (Greater Accra or Ashanti, Sorted A-Z)
+SELECT CustomerName, CustomerCity, CustomerState
+FROM Customer_T
+WHERE CustomerState IN ('Greater Accra', 'Ashanti')
+ORDER BY CustomerName ASC;
+
+-- 4.2b: Aggregate Functions (Prices summary metrics)
+SELECT MAX(ProductStandardPrice) AS Max_Price,
+       MIN(ProductStandardPrice) AS Min_Price,
+       AVG(ProductStandardPrice) AS Avg_Price
+FROM Product_T;
+
+-- 4.2c: Inner Join (Display Orders with corresponding Customer Names)
+SELECT o.OrderID, c.CustomerName
+FROM Order_T o
+INNER JOIN Customer_T c ON o.CustomerID = c.CustomerID;
+
+-- 4.2d/e/f: Group By & Having (Products with aggregate orders higher than 10 units)
+SELECT ProductID,
+       SUM(OrderedQuantity) AS TotalQuantityOrdered
+FROM OrderLine_T
+GROUP BY ProductID
+HAVING SUM(OrderedQuantity) > 10;
+
+
+-- 2.3 Update Command
+-- Changing Jude Asare's city to Koforidua
+UPDATE Customer_T
+SET CustomerCity = 'Koforidua'
+WHERE CustomerID = 1100;
+
+
+-- 2.4 Deletion Command
+-- Safe deletion of structural demo orders placed before January 1, 2023
+DELETE FROM Order_T
+WHERE OrderDate < '2023-01-01';
+
+
+-- -------------------------------------------------------------------------
+-- PART 3: DATA CONTROL LANGUAGE (DCL)
+-- -------------------------------------------------------------------------
+
+-- 3.1 Granting Permissions
+GRANT SELECT, INSERT
+ON PineValleyFC.Order_T
+TO 'Sales_Clerk'@'localhost';
+
+-- 3.2 Revoking Permissions
+REVOKE DELETE
+ON PineValleyFC.Product_T
+FROM 'Sales_Clerk'@'localhost';
